@@ -1,0 +1,12 @@
+# Full runtime for NTSB_reader_website (PDF inference UI)
+# torch is installed separately (CPU wheel) in the Dockerfile.
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.6
+PyPDF2>=3.0.0
+# NTSB PDFs are AES-encrypted (empty password); PyPDF2 needs PyCryptodome to decrypt them.
+pycryptodome>=3.19.0
+pandas>=2.0.0
+numpy>=1.24.0,<2.3
+scikit-learn>=1.3.0
+sentence-transformers>=2.2.0

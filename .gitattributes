@@ -1,0 +1,5 @@
+# Large model & data assets tracked with Git LFS (required by Hugging Face for >10MB files)
+*.pkl   filter=lfs diff=lfs merge=lfs -text
+*.csv   filter=lfs diff=lfs merge=lfs -text
+*.json  filter=lfs diff=lfs merge=lfs -text
+*.png   filter=lfs diff=lfs merge=lfs -text

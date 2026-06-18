@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NTSB Narrative Intelligence — PDF accident-report pipeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #f6f8fc;
+    --bg-grad-1: #eef3ff;
+    --bg-grad-2: #f7f9fd;
+    --surface: #ffffff;
+    --surface-2: #f3f6fb;
+    --ink: #0f172a;
+    --ink-soft: #475569;
+    --muted: #94a3b8;
+    --line: #e6ebf3;
+    --line-soft: #eef2f8;
+    --brand: #2563eb;
+    --brand-ink: #1d4ed8;
+    --brand-soft: #dbe7ff;
+    --accent: #0ea5e9;
+    --ok: #16a34a;
+    --ok-soft: #dcfce7;
+    --warn: #d97706;
+    --err: #dc2626;
+    --err-soft: #fee2e2;
+    --shadow: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.06);
+    --shadow-lg: 0 12px 40px rgba(15,23,42,.12);
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: "Inter", system-ui, -apple-system, Segoe UI, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(1200px 600px at 80% -10%, var(--bg-grad-1), transparent 60%),
+      radial-gradient(900px 500px at 0% 0%, #eaf6ff, transparent 55%),
+      var(--bg);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  code, pre, .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; }
+
+  /* ---------- Top nav ---------- */
+  header.nav {
+    position: sticky; top: 0; z-index: 30;
+    backdrop-filter: saturate(180%) blur(10px);
+    background: rgba(255,255,255,.72);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-inner {
+    max-width: 1080px; margin: 0 auto; padding: .85rem 1.5rem;
+    display: flex; align-items: center; gap: .8rem;
+  }
+  .logo { display: flex; align-items: center; gap: .6rem; font-weight: 700; letter-spacing: -.01em; }
+  .logo .mark {
+    width: 34px; height: 34px; border-radius: 9px; flex: none;
+    background: linear-gradient(135deg, var(--brand), var(--accent));
+    display: grid; place-items: center; color: #fff; box-shadow: 0 6px 16px rgba(37,99,235,.35);
+  }
+  .logo small { display: block; font-weight: 500; font-size: .72rem; color: var(--muted); letter-spacing: .02em; }
+  .nav-spacer { flex: 1; }
+  .nav-link { color: var(--ink-soft); text-decoration: none; font-size: .9rem; font-weight: 500; padding: .4rem .2rem; }
+  .nav-link:hover { color: var(--brand); }
+  .pill {
+    font-size: .72rem; font-weight: 600; color: var(--brand-ink);
+    background: var(--brand-soft); padding: .25rem .6rem; border-radius: 999px;
+  }
+
+  main { max-width: 1080px; margin: 0 auto; padding: 2.5rem 1.5rem 5rem; }
+
+  /* ---------- Hero ---------- */
+  .hero { text-align: center; padding: 1.5rem 0 2.2rem; }
+  .hero .eyebrow {
+    display: inline-flex; align-items: center; gap: .45rem;
+    font-size: .78rem; font-weight: 600; color: var(--brand-ink);
+    background: var(--brand-soft); padding: .35rem .8rem; border-radius: 999px; margin-bottom: 1.1rem;
+  }
+  .hero h1 {
+    font-size: clamp(1.9rem, 4.5vw, 3rem); line-height: 1.08; letter-spacing: -.03em;
+    margin: 0 0 .8rem; font-weight: 800;
+    background: linear-gradient(180deg, #0f172a, #334155); -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero p { max-width: 640px; margin: 0 auto; color: var(--ink-soft); font-size: 1.02rem; }
+
+  /* ---------- Upload card ---------- */
+  .upload-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 1.4rem; margin-top: 1.8rem;
+  }
+  .dropzone {
+    border: 1.5px dashed #cdd8ea; border-radius: 13px; background: var(--surface-2);
+    padding: 2.2rem 1.5rem; text-align: center; cursor: pointer; transition: .18s ease;
+  }
+  .dropzone:hover, .dropzone.drag { border-color: var(--brand); background: #eef4ff; }
+  .dropzone .dz-icon {
+    width: 52px; height: 52px; margin: 0 auto .8rem; border-radius: 13px;
+    background: var(--brand-soft); color: var(--brand-ink); display: grid; place-items: center;
+  }
+  .dropzone h3 { margin: 0 0 .25rem; font-size: 1.02rem; }
+  .dropzone p { margin: 0; color: var(--muted); font-size: .88rem; }
+  .dz-file {
+    display: none; align-items: center; gap: .7rem; justify-content: center;
+    margin-top: .2rem; font-weight: 600; color: var(--ink);
+  }
+  .dz-file .ficon { color: var(--err); }
+  .actions { display: flex; gap: .8rem; align-items: center; margin-top: 1.1rem; flex-wrap: wrap; }
+  .btn {
+    border: none; cursor: pointer; font-weight: 600; font-size: .95rem; font-family: inherit;
+    padding: .72rem 1.4rem; border-radius: 11px; display: inline-flex; align-items: center; gap: .5rem;
+    transition: .15s ease;
+  }
+  .btn-primary { background: var(--brand); color: #fff; box-shadow: 0 8px 18px rgba(37,99,235,.28); }
+  .btn-primary:hover:not(:disabled) { background: var(--brand-ink); transform: translateY(-1px); }
+  .btn-ghost { background: var(--surface-2); color: var(--ink-soft); }
+  .btn-ghost:hover { background: #e9eef7; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; transform: none; }
+  .hint { color: var(--muted); font-size: .82rem; }
+
+  /* ---------- Pipeline timeline ---------- */
+  .panel { margin-top: 2.4rem; display: none; }
+  .panel.show { display: block; animation: rise .45s ease both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px);} to { opacity:1; transform:none; } }
+  .section-head { display: flex; align-items: baseline; gap: .7rem; margin: 0 0 1.1rem; }
+  .section-head h2 { font-size: 1.18rem; letter-spacing: -.02em; margin: 0; }
+  .section-head .sub { color: var(--muted); font-size: .85rem; }
+
+  .timeline { position: relative; }
+  .step {
+    position: relative; display: grid; grid-template-columns: 44px 1fr; gap: 1rem;
+    padding-bottom: 1.1rem;
+  }
+  .step:not(:last-child) .rail::after {
+    content: ""; position: absolute; left: 21px; top: 40px; bottom: -6px; width: 2px;
+    background: var(--line); border-radius: 2px;
+  }
+  .step.done .rail::after { background: linear-gradient(var(--ok), var(--line)); }
+  .rail { position: relative; }
+  .node {
+    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+    background: var(--surface); border: 1.5px solid var(--line); color: var(--muted);
+    font-weight: 700; transition: .25s ease; position: relative; z-index: 1;
+  }
+  .step.running .node { border-color: var(--brand); color: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
+  .step.done .node { border-color: var(--ok); background: var(--ok); color: #fff; }
+  .step.error .node { border-color: var(--err); background: var(--err); color: #fff; }
+  .spinner {
+    width: 18px; height: 18px; border: 2.5px solid var(--brand-soft); border-top-color: var(--brand);
+    border-radius: 50%; animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .step-body {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 13px;
+    padding: .95rem 1.1rem; box-shadow: var(--shadow); min-height: 42px;
+  }
+  .step.idle .step-body { background: var(--surface-2); border-style: dashed; box-shadow: none; }
+  .step-top { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  .step-top .title { font-weight: 650; font-size: .98rem; }
+  .step-top .stage-tag {
+    font-size: .68rem; font-weight: 600; color: var(--ink-soft); background: var(--surface-2);
+    border: 1px solid var(--line); padding: .12rem .5rem; border-radius: 6px; letter-spacing: .02em;
+  }
+  .step-top .time { margin-left: auto; font-size: .76rem; color: var(--muted); font-family: "JetBrains Mono", monospace; }
+  .step-desc { color: var(--ink-soft); font-size: .87rem; margin-top: .15rem; }
+  .step-detail { margin-top: .7rem; display: none; }
+  .step.done .step-detail, .step.running .step-detail { display: block; }
+
+  .kv { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .chip {
+    font-size: .78rem; background: var(--surface-2); border: 1px solid var(--line);
+    border-radius: 8px; padding: .28rem .55rem; color: var(--ink-soft);
+  }
+  .chip b { color: var(--ink); font-weight: 600; }
+  .chip.good { background: var(--ok-soft); border-color: #bbf7d0; color: #166534; }
+  .chip.good b { color: #14532d; }
+
+  /* ---------- Result cards ---------- */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 1.2rem 1.3rem;
+  }
+  .card h3 { margin: 0 0 .15rem; font-size: 1rem; letter-spacing: -.01em; }
+  .card .csub { color: var(--muted); font-size: .8rem; margin: 0 0 .9rem; }
+
+  /* Hero result: mechanism */
+  .mech-card {
+    grid-column: 1 / -1;
+    background: linear-gradient(135deg, #0b1d3a, #15356b);
+    color: #eaf1ff; border: none; position: relative; overflow: hidden;
+  }
+  .mech-card::after {
+    content: ""; position: absolute; right: -60px; top: -60px; width: 240px; height: 240px;
+    background: radial-gradient(circle, rgba(56,135,255,.45), transparent 65%);
+  }
+  .mech-card h3 { color: #fff; }
+  .mech-card .csub { color: #9db8e6; }
+  .mech-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 1.2rem; position: relative; z-index: 1; }
+  @media (max-width: 640px){ .mech-grid { grid-template-columns: 1fr; } }
+  .mech-label { font-size: 1.45rem; font-weight: 750; letter-spacing: -.02em; line-height: 1.2; }
+  .mech-theme { color: #aecbff; margin-top: .3rem; font-weight: 500; }
+  .mech-meta { display: flex; flex-direction: column; gap: .55rem; }
+  .meter { background: rgba(255,255,255,.14); border-radius: 999px; height: 9px; overflow: hidden; }
+  .meter > i { display: block; height: 100%; background: linear-gradient(90deg, #38d39f, #34c2ff); border-radius: 999px; transition: width .9s cubic-bezier(.2,.8,.2,1); }
+  .mech-meta .row { display: flex; justify-content: space-between; font-size: .82rem; color: #c9d9f5; }
+  .mech-meta .row b { color: #fff; font-weight: 600; }
+
+  table { width: 100%; border-collapse: collapse; font-size: .87rem; }
+  td, th { text-align: left; padding: .5rem .4rem; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; width: 38%; }
+  td { color: var(--ink); }
+  tr:last-child td, tr:last-child th { border-bottom: none; }
+  .feat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .9rem; }
+  @media (max-width: 520px){ .feat-grid { grid-template-columns: 1fr; } }
+  .feat { display: flex; justify-content: space-between; gap: .5rem; padding: .32rem 0; border-bottom: 1px dotted var(--line); font-size: .82rem; }
+  .feat span { color: var(--ink-soft); }
+  .feat b { font-family: "JetBrains Mono", monospace; font-weight: 500; }
+  pre.text-preview {
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 11px;
+    padding: 1rem; max-height: 320px; overflow: auto; font-size: .8rem; color: var(--ink-soft);
+    white-space: pre-wrap; word-break: break-word; margin: 0;
+  }
+  details > summary { cursor: pointer; color: var(--brand); font-size: .86rem; font-weight: 600; list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+
+  .banner { border-radius: 12px; padding: .85rem 1.1rem; font-size: .9rem; display: flex; gap: .6rem; align-items: flex-start; }
+  .banner.err { background: var(--err-soft); color: #991b1b; border: 1px solid #fecaca; }
+
+  footer { text-align: center; color: var(--muted); font-size: .82rem; padding: 2rem 1rem 0; }
+  footer a { color: var(--ink-soft); }
+
+  .steps-legend { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+  .total-banner {
+    display: none; align-items: center; gap: .6rem; margin-top: 1.2rem;
+    background: var(--ok-soft); color: #166534; border: 1px solid #bbf7d0;
+    border-radius: 12px; padding: .7rem 1.1rem; font-weight: 600; font-size: .9rem;
+  }
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="nav-inner">
+    <div class="logo">
+      <span class="mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M3 12l8-9v5c6 0 9 4 10 11-2.5-3-5-4-10-4v5l-8-8z" fill="currentColor"/></svg>
+      </span>
+      <span>NTSB Narrative Intelligence<small>Aviation accident-report ML pipeline</small></span>
+    </div>
+    <div class="nav-spacer"></div>
+    <a class="nav-link" href="#how">Pipeline</a>
+    <span class="pill">CPU · v2.0</span>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <span class="eyebrow">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      End-to-end NTSB inference in seconds
+    </span>
+    <h1>Turn an NTSB report PDF<br/>into structured safety intelligence</h1>
+    <p>
+      Upload an aviation accident report. The pipeline extracts the text, parses every section,
+      fills missing fields with trained NLP models, encodes the features, and matches the closest
+      historical accident-mechanism cluster — each step visualized live.
+    </p>
+  </section>
+
+  <div class="upload-card">
+    <div id="dropzone" class="dropzone">
+      <div class="dz-icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7 9m5-5l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </div>
+      <h3>Drop an NTSB PDF here</h3>
+      <p>or click to browse · single aviation report · PDF only</p>
+      <div id="dzFile" class="dz-file">
+        <span class="ficon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M6 2h8l4 4v16H6z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 2v4h4" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
+        <span id="dzFileName"></span>
+      </div>
+      <input type="file" id="fileInput" accept=".pdf,application/pdf" hidden />
+    </div>
+    <div class="actions">
+      <button id="runBtn" class="btn btn-primary" disabled>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 3l16 9-16 9V3z" fill="currentColor"/></svg>
+        Run pipeline
+      </button>
+      <button id="resetBtn" class="btn btn-ghost" style="display:none;">Reset</button>
+      <span class="hint">First run loads the embedding model (~10–20s); later runs are fast.</span>
+    </div>
+    <div id="errBanner"></div>
+  </div>
+
+  <!-- Pipeline timeline -->
+  <section id="pipeline" class="panel">
+    <div class="section-head">
+      <h2>Pipeline run</h2>
+      <span class="sub" id="pipeFile"></span>
+    </div>
+    <div class="timeline" id="timeline"></div>
+    <div class="total-banner" id="totalBanner"></div>
+  </section>
+
+  <!-- Results -->
+  <section id="results" class="panel">
+    <div class="section-head"><h2>Results</h2><span class="sub">final pipeline output</span></div>
+    <div class="grid">
+      <div class="card mech-card">
+        <h3>Most similar accident mechanism</h3>
+        <p class="csub">Nearest historical cluster by narrative-embedding similarity (stage 5)</p>
+        <div class="mech-grid">
+          <div>
+            <div class="mech-label" id="mechLabel">—</div>
+            <div class="mech-theme" id="mechTheme"></div>
+          </div>
+          <div class="mech-meta">
+            <div>
+              <div class="row"><span>Cosine similarity</span><b id="mechSimVal">—</b></div>
+              <div class="meter"><i id="mechMeter" style="width:0%"></i></div>
+            </div>
+            <div class="row"><span>State index</span><b id="mechState">—</b></div>
+            <div class="row"><span>Cluster ID</span><b id="mechCid">—</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Extracted &amp; predicted fields</h3>
+        <p class="csub">Parsed sections + NLP model fills (stages 2–3)</p>
+        <table id="colsTable"><tbody></tbody></table>
+      </div>
+
+      <div class="card">
+        <h3>Encoded feature vector</h3>
+        <p class="csub">Numeric features for downstream ML (stage 4)</p>
+        <div class="feat-grid" id="featGrid"></div>
+      </div>
+
+      <div class="card" style="grid-column:1 / -1;">
+        <h3>Extracted report text</h3>
+        <p class="csub">Raw text pulled from the PDF (stage 1)</p>
+        <details>
+          <summary>Show extracted text preview</summary>
+          <pre class="text-preview" id="textPreview" style="margin-top:.7rem;"></pre>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <footer id="how">
+    <p>5-stage pipeline · PDF text → section parse → TF-IDF/SGD field models → feature encoding → MiniLM cluster match.
+    Runs fully on CPU. Built on the NTSB capstone pipeline.</p>
+  </footer>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const STAGES = [
+  { id: "extract",    n: 1, title: "Extract text from PDF",        tag: "2_full_text_extract", desc: "PyPDF2 reads the report into plain text." },
+  { id: "preprocess", n: 2, title: "Parse & normalize sections",   tag: "3_pre_process",       desc: "Split sections, parse header & weather, build clean_text." },
+  { id: "nlp",        n: 3, title: "NLP field models",             tag: "4_NLP",               desc: "TF-IDF + SGD models fill missing fields." },
+  { id: "encode",     n: 4, title: "Encode feature vector",        tag: "5_Encoding",          desc: "Map categoricals to codes, parse wind, geo KMeans." },
+  { id: "cluster",    n: 5, title: "Match accident mechanism",     tag: "6_clustering",        desc: "MiniLM embedding → nearest historical cluster." },
+];
+
+let selectedFile = null;
+
+// ---- Dropzone wiring ----
+const dz = $("#dropzone"), fileInput = $("#fileInput");
+dz.addEventListener("click", () => fileInput.click());
+dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drag"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+dz.addEventListener("drop", (e) => {
+  e.preventDefault(); dz.classList.remove("drag");
+  if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener("change", () => { if (fileInput.files.length) setFile(fileInput.files[0]); });
+
+function setFile(f) {
+  if (!f.name.toLowerCase().endsWith(".pdf")) { showError("Please choose a PDF file."); return; }
+  selectedFile = f;
+  $("#dzFileName").textContent = f.name + "  ·  " + (f.size/1024).toFixed(0) + " KB";
+  $("#dzFile").style.display = "flex";
+  $("#runBtn").disabled = false;
+  clearError();
+}
+
+function showError(msg, trace) {
+  $("#errBanner").innerHTML =
+    '<div class="banner err"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 8v5M12 16h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><div><div>'
+    + msg + '</div>' + (trace ? '<pre class="mono" style="margin:.5rem 0 0;font-size:.72rem;white-space:pre-wrap;">'+trace+'</pre>' : '') + '</div></div>';
+}
+function clearError() { $("#errBanner").innerHTML = ""; }
+
+// ---- Build timeline skeleton ----
+function buildTimeline() {
+  $("#timeline").innerHTML = STAGES.map(s => `
+    <div class="step idle" id="step-${s.id}">
+      <div class="rail"><div class="node" id="node-${s.id}">${s.n}</div></div>
+      <div class="step-body">
+        <div class="step-top">
+          <span class="title">${s.title}</span>
+          <span class="stage-tag">${s.tag}</span>
+          <span class="time" id="time-${s.id}"></span>
+        </div>
+        <div class="step-desc">${s.desc}</div>
+        <div class="step-detail" id="detail-${s.id}"></div>
+      </div>
+    </div>`).join("");
+}
+
+function setStepRunning(id) {
+  const step = $("#step-"+id);
+  step.className = "step running";
+  $("#node-"+id).innerHTML = '<div class="spinner"></div>';
+}
+function setStepDone(id, ms, detailHTML) {
+  const step = $("#step-"+id);
+  step.className = "step done";
+  $("#node-"+id).innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  if (ms != null) $("#time-"+id).textContent = ms + " ms";
+  if (detailHTML) $("#detail-"+id).innerHTML = detailHTML;
+}
+function setStepError(id) {
+  const step = $("#step-"+id);
+  step.className = "step error";
+  $("#node-"+id).innerHTML = '!';
+}
+
+const esc = (v) => String(v == null ? "" : v).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+function chip(k, v, good) { return `<span class="chip ${good?'good':''}"><b>${esc(v)}</b> ${esc(k)}</span>`; }
+
+function detailFor(stage, d) {
+  if (!d) return "";
+  if (stage === "extract")
+    return `<div class="kv">${chip("characters", d.characters)}${chip("words", d.words)}${chip("≈ pages", d.approx_pages)}</div>`;
+  if (stage === "preprocess")
+    return `<div class="kv">${chip("NTSB #", d.NtsbNo||"—")}${chip("city", d.City||"—")}${chip("state", d.State||"—")}${chip("aircraft", (d.Make||"")+" "+(d.Model||""))}</div>`;
+  if (stage === "nlp") {
+    const preds = d.predictions || {};
+    const keys = Object.keys(preds);
+    const inner = keys.length
+      ? keys.map(k => chip(k.replace(/_refined$/,""), String(preds[k]).slice(0,40), true)).join("")
+      : '<span class="chip">no missing fields — nothing to predict</span>';
+    return `<div class="kv">${chip("fields predicted", d.num_fields_predicted, d.num_fields_predicted>0)}${inner}</div>`;
+  }
+  if (stage === "encode")
+    return `<div class="kv">${chip("numeric features", d.num_features, true)}</div>`;
+  if (stage === "cluster") {
+    const sim = d.similarity != null ? (d.similarity*100).toFixed(1)+"%" : "—";
+    return `<div class="kv">${chip("similarity", sim, true)}${chip("cluster", d.cluster_id ?? "—")}${chip("state", d.state_slug||"—")}</div>`;
+  }
+  return "";
+}
+
+// ---- Render final results ----
+function renderResults(p) {
+  const m = p.accident_mechanism_estimate || {};
+  $("#mechLabel").textContent = m.cluster_label || "Unlabeled cluster";
+  $("#mechTheme").textContent = m.theme_label ? "Theme · " + m.theme_label : "";
+  const sim = m.similarity != null ? m.similarity : 0;
+  $("#mechSimVal").textContent = (sim*100).toFixed(1) + "%";
+  setTimeout(() => { $("#mechMeter").style.width = Math.max(2, Math.min(100, sim*100)) + "%"; }, 150);
+  $("#mechState").textContent = m.state_slug || "—";
+  $("#mechCid").textContent = m.cluster_id != null ? m.cluster_id : "—";
+
+  const tb = $("#colsTable").querySelector("tbody");
+  const fc = p.filled_columns || {};
+  tb.innerHTML = Object.entries(fc).map(([k,v]) => {
+    let val = v == null || v === "" ? "—" : String(v);
+    if (val.length > 220) val = val.slice(0,220) + "…";
+    return `<tr><th>${esc(k)}</th><td>${esc(val)}</td></tr>`;
+  }).join("");
+
+  const fg = $("#featGrid");
+  const ef = p.encoded_features || {};
+  fg.innerHTML = Object.entries(ef)
+    .filter(([k]) => k !== "NtsbNo")
+    .map(([k,v]) => `<div class="feat"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
+
+  $("#textPreview").textContent = p.extracted_text_preview || "";
+  $("#results").classList.add("show");
+}
+
+// ---- Run via streaming NDJSON ----
+async function run() {
+  if (!selectedFile) return;
+  clearError();
+  $("#runBtn").disabled = true;
+  $("#resetBtn").style.display = "inline-flex";
+  $("#results").classList.remove("show");
+  $("#totalBanner").style.display = "none";
+  $("#pipeFile").textContent = selectedFile.name;
+  buildTimeline();
+  $("#pipeline").classList.add("show");
+
+  const fd = new FormData();
+  fd.append("file", selectedFile);
+
+  let res;
+  try {
+    res = await fetch("/api/infer/stream", { method: "POST", body: fd });
+  } catch (e) { showError("Network error: " + e); $("#runBtn").disabled = false; return; }
+
+  if (!res.ok && !res.body) {
+    showError("Server error (" + res.status + ").");
+    $("#runBtn").disabled = false; return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalPayload = null;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        let ev;
+        try { ev = JSON.parse(line); } catch { continue; }
+        handleEvent(ev);
+        if (ev.stage === "complete") finalPayload = ev.data;
+        if (ev.stage === "error") { showError(ev.error || "Pipeline error", ev.traceback); }
+      }
+    }
+  } catch (e) {
+    showError("Stream interrupted: " + e);
+  }
+
+  if (finalPayload) {
+    renderResults(finalPayload);
+    if (finalPayload.total_ms != null) {
+      const tb = $("#totalBanner");
+      tb.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg> Pipeline completed in ' + finalPayload.total_ms + ' ms';
+      tb.style.display = "flex";
+    }
+  }
+  $("#runBtn").disabled = false;
+}
+
+function handleEvent(ev) {
+  if (!ev.stage || ev.stage === "complete" || ev.stage === "error") return;
+  if (ev.status === "running") setStepRunning(ev.stage);
+  else if (ev.status === "done") setStepDone(ev.stage, ev.ms, detailFor(ev.stage, ev.data));
+}
+
+$("#runBtn").addEventListener("click", run);
+$("#resetBtn").addEventListener("click", () => {
+  selectedFile = null; fileInput.value = "";
+  $("#dzFile").style.display = "none"; $("#runBtn").disabled = true;
+  $("#resetBtn").style.display = "none";
+  $("#pipeline").classList.remove("show"); $("#results").classList.remove("show");
+  $("#totalBanner").style.display = "none"; clearError();
+});
+</script>
+</body>
+</html>

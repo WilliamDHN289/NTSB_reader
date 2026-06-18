@@ -1,0 +1,11 @@
+__pycache__/
+**/__pycache__/
+*.pyc
+.git/
+.cache/
+.venv/
+venv/
+*.log
+.DS_Store
+requirements-web.txt
+DEPLOY.md
